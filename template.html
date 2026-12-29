@@ -1,0 +1,93 @@
+<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>沁湖漫步 · 武科大校园导航</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#143d36;font:15px system-ui;background:#fafbf8}main{display:grid;grid-template-columns:350px 1fr;height:100dvh}aside{padding:28px;overflow:auto}h1{font-size:25px;margin:0}small,p,footer{font-size:13px;color:#547069;line-height:1.7}
+form{position:relative;margin:24px 0 12px}input,button{font:inherit;color:inherit;cursor:pointer}input[list]{display:block;width:100%;padding:14px 42px 14px 14px;border:1px solid #d3dfda;border-radius:12px;margin:6px 0}button{background:white;border:1px solid #d3dfda;padding:8px 11px;border-radius:10px}button:hover{background:#eef7f2}#swap{position:absolute;right:6px;top:35px}#summary{background:#104c43;color:white;border-radius:16px;margin:18px 0;padding:18px}strong{font-size:24px}#summary div{font-size:12px;margin-top:6px;color:#d2e8df}ol{padding-left:22px;line-height:2}section{position:relative;background:#dceee0;min-width:0;overflow:hidden}#view{height:100%;overflow:auto;scrollbar-width:thin}svg{display:block;margin:auto;user-select:none}.building{fill:#dadad1;stroke:#c6c9bc}.water{fill:#9ed8e7}.field{fill:#acd6a3}text{font:bold 18px system-ui;text-anchor:middle;paint-order:stroke;stroke:white;stroke-width:5;fill:#233e37}g[data-i]{cursor:pointer}g[data-i]:hover text{fill:#6041fa}nav,footer,#pin{position:absolute;background:white;padding:7px;border-radius:13px;box-shadow:0 3px 14px #193e321a}nav{right:12px;top:12px}footer{bottom:9px;right:12px;padding:3px 8px;font-size:11px}a{color:inherit}#pin{left:12px;bottom:45px}label{font-size:14px}
+@media(max-width:720px){main{display:flex;flex-direction:column;height:auto}aside{display:contents}h1{padding:12px 16px 0;font-size:21px}small,form,label,#summary,ol,p{margin:4px 16px}section{order:1;height:47dvh}ol,p{order:2}#summary{padding:10px 16px;margin:9px 14px}strong{font-size:19px}input[list]{padding:9px 46px 9px 10px}#swap{top:24px}}
+</style>
+<main><aside><h1>沁湖漫步</h1><small>武汉科技大学 · 黄家湖校区</small>
+<form><input list="places" aria-label="起点" placeholder="搜索起点" id="from"><input list="places" aria-label="终点" placeholder="搜索终点" id="to"><button type=button id=swap aria-label="交换起终点">⇅</button><datalist id=places></datalist></form>
+<label><input type=checkbox id=avoid> 避开已标注台阶</label>
+<div id=summary aria-live=polite></div><ol></ol>
+<p>点选地图上的地点可设为起终点。虚线表示地点与路网的偏移，不计入里程。步速按 75 米/分钟估算。道路开放情况和实际入口请以现场为准。</p></aside>
+<section><div id=view><svg viewBox="0 0 1320 1150"></svg></div>
+<nav><button id=plus>＋</button> <button id=minus>−</button> <button id=fit>路线</button> <button id=all>全图</button></nav>
+<div id=pin hidden><span></span> <button>设为起点</button> <button>设为终点</button></div>
+<footer>↑ 北　<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a></footer></section></main>
+<script>
+const [V,E,P,shapes,border,trees]=DATA_HERE
+const $=s=>document.querySelector(s),svg=$('svg'),view=$('#view'),fields=[$('#from'),$('#to')]
+const line=pts=>'M'+pts.join('L')
+const roads=new Map()
+for(const [a,b,d,s,name] of E)roads.set(a+','+b,[d,name,s]),roads.set(b+','+a,[d,name,s])
+svg.innerHTML='<path fill="#edf3e5" d="'+line(border)+'Z"/>'+shapes.map(([c,p])=>'<path class="'+c+'" d="'+line(p)+'Z"/>').join('')+
+'<path stroke="white" stroke-width="8" d="'+E.map(([a,b])=>line([V[a],V[b]])).join('')+'"/><g id="route"></g><text x="795" y="470" style="fill:#26789b;stroke:none;font-size:32px">沁 湖</text><g id="labels"></g>'
+P.forEach(([name])=>$('#places').append(new Option(name,name)))
+let pair=[0,0],scale=1,center=[660,575],focusBox=[0,0,1320,1150]
+function zoom(z,c){
+ scale=Math.min(4,Math.max(.22,z))
+ svg.style.width=1320*scale+'px'
+ svg.style.height=1150*scale+'px'
+ view.scrollTo(c[0]*scale-view.clientWidth/2,c[1]*scale-view.clientHeight/2)
+ const used=[],size=Math.max(1,Math.min(2,0.76/scale))
+ $('#labels').innerHTML=[...new Set([...pair,...P.keys()])].map(i=>{
+  const [n,x,y]=P[i],k=pair.indexOf(i),w=(n.length*9+6)*size
+  const clash=used.some(([a,b,r])=>Math.abs(a-x)<w+r&&Math.abs(b-y)<32*size)
+  if(k<0&&clash&&scale<1.5)return ''
+  used.push([x,y,w])
+  return '<g data-i="'+i+'" transform="translate('+x+' '+y+') scale('+size+')"><circle r="'+(k<0?6:13)+'" fill="'+(k<0?'#436d62':['#078467','#e05124'][k])+'" stroke="white" stroke-width="3"/><text y="'+(k===1?32:-16)+'">'+n+'</text></g>'
+ }).join('').replaceAll('fill="undefined"','fill="#436d62')
+}
+function fit([x,y,w,h]=focusBox){center=[x+w/2,y+h/2];zoom(Math.min(view.clientWidth/w,view.clientHeight/h,1.75),center)}
+function route(){
+ const ids=fields.map(f=>P.findIndex(p=>p[0]===f.value.trim()))
+ $('#pin').hidden=true
+ $('#summary').textContent='请从列表中选择起点和终点'
+ $('ol').replaceChildren()
+ $('#route').replaceChildren()
+ if(ids.includes(-1))return
+ pair=ids
+ const [a,b]=ids.map(i=>P[i]),prev=trees[ids[0]+Number($('#avoid').checked)*P.length]
+ const path=[b[3]]
+ while(path[0]!==a[3]){
+  const u=prev[path[0]]
+  if(u<0){$('#summary').textContent='此偏好下无可用路线';fit([0,0,1320,1150]);return}
+  path.unshift(u)
+ }
+ const pts=path.map(i=>V[i]),steps=[]
+ let total=0
+ for(let i=1;i<path.length;i++){
+  const [d,name,s]=roads.get(path[i-1]+','+path[i])
+  const [x,y]=pts[i-1],[u,v]=pts[i]
+  const dir=['东','东南','南','西南','西','西北','北','东北'][(Math.round(Math.atan2(v-y,u-x)*4/Math.PI)+8)%8]
+  const title=(s?'台阶':name||'校内道路')+' 向'+dir
+  if(steps.at(-1)?.title===title)steps.at(-1).d+=d
+  else steps.push({title,d})
+  total+=d
+ }
+ $('#summary').innerHTML='<strong>'+(ids[0]===ids[1]?'已在目的地':!total?'共用同一路网点':Math.ceil(total/75)+' 分钟　'+total+' 米')+'</strong><div>起点距路网 '+a[4]+' m　·　终点距路网 '+b[4]+' m</div>'
+ for(const t of steps){const li=document.createElement('li');li.textContent=t.title+' '+t.d+' 米';$('ol').append(li)}
+ $('#route').innerHTML='<path fill="none" stroke="#49596b" stroke-width="4" stroke-dasharray="5 5" d="'+line([a.slice(1,3),pts[0]])+line([b.slice(1,3),pts.at(-1)])+'"/>'+[15,9].map(w=>'<path fill="none" stroke-linejoin="round" stroke-linecap="round" stroke="'+(w===15?'white':'#5746eb')+'" stroke-width="'+w+'" d="'+line(pts)+'"/>').join('')
+ const ext=[0,1].map(j=>[...pts.map(p=>p[j]),a[j+1],b[j+1]])
+ const [x,y]=ext.map(v=>Math.min(...v)-110)
+ focusBox=[x,y,Math.max(...ext[0])-x+110,Math.max(...ext[1])-y+110]
+ fit()
+}
+fields.forEach((f,i)=>{f.value=i?'图书馆':'北苑餐厅';f.onfocus=()=>f.select();f.oninput=route})
+$('form').onsubmit=e=>{e.preventDefault();route()}
+$('#swap').onclick=()=>{[fields[0].value,fields[1].value]=[fields[1].value,fields[0].value];route()}
+$('#avoid').onchange=route
+svg.onclick=e=>{
+ const g=e.target.closest('[data-i]'),pin=$('#pin')
+ pin.hidden=!g
+ if(!g)return
+ const name=P[g.dataset.i][0]
+ $('#pin span').textContent=name
+ pin.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{fields[i].value=name;route()})
+}
+$('#fit').onclick=()=>fit()
+$('#all').onclick=()=>fit([0,0,1320,1150])
+for(const [id,f] of [['#plus',1.4],['#minus',1/1.4]])$(id).onclick=()=>zoom(scale*f,[view.scrollWidth<=view.clientWidth?660:(view.scrollLeft+view.clientWidth/2)/scale,view.scrollHeight<=view.clientHeight?575:(view.scrollTop+view.clientHeight/2)/scale])
+window.onresize=()=>fit()
+route()
+</script></html>
